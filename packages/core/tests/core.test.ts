@@ -19,6 +19,7 @@ import {
   PROP_FIRM_PRESETS,
   resolveAndValidateSafeConnectorUrl,
   TOKEN_PREFIX,
+  UnsupportedSymbolError,
   validateSafeConnectorUrl,
   verifyEvalShieldLicenseToken,
   type AccountRiskProfile
@@ -530,4 +531,55 @@ test('v3.0 SSRF Policy Guard, IPv4-mapped IPv6 / DNS rebinding protection, SOL-P
   assert.equal(brief.hyperliquid[0]?.coin, 'BTC');
   assert.equal(brief.hyperliquid[0]?.extremeFundingAlert, true);
   assert.equal(brief.rssHighlights.length, 3);
+
+  // UnsupportedSymbolError thrown cleanly for unknown / formula symbols
+  assert.throws(() => getContractSpec('=CMD()'), UnsupportedSymbolError);
+
+  // Polymarket auto-discovery when slugs are omitted, and clean warning on discovery error
+  const autoBrief = await buildFifteenSecondBrief({
+    nowMs: Date.UTC(2026, 2, 18, 14, 0, 0),
+    polymarketSlugs: [],
+    hyperliquidCoins: ['BTC'],
+    fetchFn: (async (url: string | URL) => {
+      const s = String(url);
+      if (s.includes('gamma-api.polymarket.com')) {
+        return new Response(
+          JSON.stringify([
+            {
+              slug: 'active-fomc-market',
+              question: 'Active FOMC Cut?',
+              outcomePrices: JSON.stringify(['0.55', '0.45']),
+              volume24hr: 120000,
+              closed: false,
+              endDate: '2026-12-20T00:00:00Z'
+            }
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify([[{ name: 'BTC' }], [{ markPx: '60000', funding: '0.0001', openInterest: '100', dayNtlVlm: '1000' }]]),
+        { status: 200 }
+      );
+    }) as typeof fetch
+  });
+  assert.equal(autoBrief.polymarket.length, 1);
+  assert.equal(autoBrief.polymarket[0]?.slug, 'active-fomc-market');
+  assert.equal(autoBrief.polymarket[0]?.yesProbabilityPct, 55);
+
+  const warnBrief = await buildFifteenSecondBrief({
+    polymarketSlugs: [],
+    hyperliquidCoins: ['BTC'],
+    fetchFn: (async (url: string | URL) => {
+      if (String(url).includes('gamma-api.polymarket.com')) {
+        return new Response('unavailable', { status: 503 });
+      }
+      return new Response(
+        JSON.stringify([[{ name: 'BTC' }], [{ markPx: '60000', funding: '0.0001', openInterest: '100', dayNtlVlm: '1000' }]]),
+        { status: 200 }
+      );
+    }) as typeof fetch
+  });
+  assert.equal(warnBrief.polymarket.length, 0);
+  assert.ok(warnBrief.warnings.some((w) => w.includes('auto-discovery returned HTTP 503')));
 });

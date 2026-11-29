@@ -415,6 +415,39 @@ export function parseRssAtomHeadlineBrief(
   return out;
 }
 
+function parseGammaMarketSignal(
+  market: Record<string, unknown>,
+  slugFallback: string,
+  nowMs: number
+): PolymarketSignal {
+  let yesPct: number | null = null;
+  const rawPrices = market.outcomePrices;
+  const parsedPrices: unknown =
+    typeof rawPrices === 'string' ? JSON.parse(rawPrices) : rawPrices;
+  if (Array.isArray(parsedPrices) && parsedPrices.length > 0) {
+    const p = Number(parsedPrices[0]);
+    if (Number.isFinite(p)) yesPct = Math.round(p * 1000) / 10;
+  }
+  const oneDay = Number(market.oneDayPriceChange ?? Number.NaN);
+  const vol24 = Number(market.volume24hr ?? Number.NaN);
+  const closed = Boolean(market.closed);
+  const endDate = typeof market.endDate === 'string' ? market.endDate : null;
+  const endMs = endDate ? Date.parse(endDate) : Number.NaN;
+  const expiredOrSettled = closed || (Number.isFinite(endMs) && endMs < nowMs);
+  const resolvedSlug = typeof market.slug === 'string' && market.slug.trim() ? market.slug.trim() : slugFallback;
+
+  return {
+    slug: resolvedSlug,
+    question: String(market.question ?? resolvedSlug),
+    yesProbabilityPct: yesPct,
+    oneDayChangePct: Number.isFinite(oneDay) ? Math.round(oneDay * 1000) / 10 : null,
+    volume24hUsd: Number.isFinite(vol24) ? Math.round(vol24) : null,
+    closed,
+    endDate,
+    expiredOrSettled
+  };
+}
+
 export async function fetchPolymarketGammaWatchlist(
   slugs: string[],
   options?: { fetchFn?: FetchLike; timeoutMs?: number; nowMs?: number }
@@ -426,13 +459,44 @@ export async function fetchPolymarketGammaWatchlist(
   const warnings: string[] = [];
 
   const cleanSlugs = Array.from(new Set(slugs.map((s) => s.trim()).filter(Boolean))).slice(0, 8);
+  if (cleanSlugs.length === 0) {
+    try {
+      const res = await fetchFn(
+        'https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=3&order=volume24hr&ascending=false',
+        {
+          method: 'GET',
+          headers: { Accept: 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.3' },
+          signal: AbortSignal.timeout(timeoutMs)
+        }
+      );
+      if (!res.ok) {
+        warnings.push(`Polymarket Gamma auto-discovery returned HTTP ${res.status}.`);
+      } else {
+        const rows = (await res.json()) as Array<Record<string, unknown>>;
+        if (!Array.isArray(rows) || rows.length === 0) {
+          warnings.push('Polymarket Gamma auto-discovery returned no active markets.');
+        } else {
+          for (const m of rows.slice(0, 3)) {
+            if (!m || typeof m !== 'object') continue;
+            signals.push(parseGammaMarketSignal(m, String(m.id ?? 'market'), nowMs));
+          }
+        }
+      }
+    } catch (err) {
+      warnings.push(
+        `Polymarket Gamma auto-discovery error: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+    return { signals, warnings };
+  }
+
   for (const slug of cleanSlugs) {
     try {
       const res = await fetchFn(
         `https://gamma-api.polymarket.com/markets?slug=${encodeURIComponent(slug)}`,
         {
           method: 'GET',
-          headers: { Accept: 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.2' },
+          headers: { Accept: 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.3' },
           signal: AbortSignal.timeout(timeoutMs)
         }
       );
@@ -446,31 +510,7 @@ export async function fetchPolymarketGammaWatchlist(
         warnings.push(`Polymarket slug "${slug}" returned no active/archived market.`);
         continue;
       }
-      let yesPct: number | null = null;
-      const rawPrices = market.outcomePrices;
-      const parsedPrices: unknown =
-        typeof rawPrices === 'string' ? JSON.parse(rawPrices) : rawPrices;
-      if (Array.isArray(parsedPrices) && parsedPrices.length > 0) {
-        const p = Number(parsedPrices[0]);
-        if (Number.isFinite(p)) yesPct = Math.round(p * 1000) / 10;
-      }
-      const oneDay = Number(market.oneDayPriceChange ?? Number.NaN);
-      const vol24 = Number(market.volume24hr ?? Number.NaN);
-      const closed = Boolean(market.closed);
-      const endDate = typeof market.endDate === 'string' ? market.endDate : null;
-      const endMs = endDate ? Date.parse(endDate) : Number.NaN;
-      const expiredOrSettled = closed || (Number.isFinite(endMs) && endMs < nowMs);
-
-      signals.push({
-        slug,
-        question: String(market.question ?? slug),
-        yesProbabilityPct: yesPct,
-        oneDayChangePct: Number.isFinite(oneDay) ? Math.round(oneDay * 1000) / 10 : null,
-        volume24hUsd: Number.isFinite(vol24) ? Math.round(vol24) : null,
-        closed,
-        endDate,
-        expiredOrSettled
-      });
+      signals.push(parseGammaMarketSignal(market, slug, nowMs));
     } catch (err) {
       warnings.push(
         `Polymarket slug "${slug}" fetch error: ${err instanceof Error ? err.message : String(err)}`
@@ -494,7 +534,7 @@ export async function fetchHyperliquidPerpsSnapshot(
   try {
     const res = await fetchFn('https://api.hyperliquid.xyz/info', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.2' },
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.3' },
       body: JSON.stringify({ type: 'metaAndAssetCtxs' }),
       signal: AbortSignal.timeout(timeoutMs)
     });

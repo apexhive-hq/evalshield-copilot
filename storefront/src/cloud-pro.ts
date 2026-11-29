@@ -1132,7 +1132,7 @@ export async function buildPublicCloudBrief(
   try {
     const hlRes = await fetchFn('https://api.hyperliquid.xyz/info', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'user-agent': 'EvalShield-Cloud/3.0.2' },
+      headers: { 'content-type': 'application/json', 'user-agent': 'EvalShield-Cloud/3.0.3' },
       body: JSON.stringify({ type: 'metaAndAssetCtxs' }),
       signal: AbortSignal.timeout(3500)
     });
@@ -1171,7 +1171,7 @@ export async function buildPublicCloudBrief(
       try {
         const pRes = await fetchFn(
           `https://gamma-api.polymarket.com/markets?slug=${encodeURIComponent(slug)}`,
-          { headers: { accept: 'application/json', 'user-agent': 'EvalShield-Cloud/3.0.2' }, signal: AbortSignal.timeout(3500) }
+          { headers: { accept: 'application/json', 'user-agent': 'EvalShield-Cloud/3.0.3' }, signal: AbortSignal.timeout(3500) }
         );
         if (pRes.ok) {
           const rows = (await pRes.json()) as Array<Record<string, unknown>>;
@@ -1186,7 +1186,11 @@ export async function buildPublicCloudBrief(
               closed: Boolean(m.closed),
               endDate: m.endDate ?? null
             });
+          } else {
+            warnings.push(`Polymarket slug "${slug}" returned no active/archived market.`);
           }
+        } else {
+          warnings.push(`Polymarket "${slug}" returned HTTP ${pRes.status}.`);
         }
       } catch (err) {
         warnings.push(`Polymarket "${slug}" error: ${err instanceof Error ? err.message : String(err)}`);
@@ -1196,7 +1200,7 @@ export async function buildPublicCloudBrief(
     try {
       const pRes = await fetchFn(
         'https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=3&order=volume24hr&ascending=false',
-        { headers: { accept: 'application/json', 'user-agent': 'EvalShield-Cloud/3.0.2' }, signal: AbortSignal.timeout(3500) }
+        { headers: { accept: 'application/json', 'user-agent': 'EvalShield-Cloud/3.0.3' }, signal: AbortSignal.timeout(3500) }
       );
       if (pRes.ok) {
         const rows = (await pRes.json()) as Array<Record<string, unknown>>;

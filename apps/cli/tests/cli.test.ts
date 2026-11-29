@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -103,6 +103,134 @@ test('evalshield CLI supports import -> check -> report end-to-end on local sqli
     assert.equal(pre.audit.symbol, 'XAUUSD');
     assert.equal(pre.audit.thesisNote, 'London session liquidity sweep reclaim');
     assert.ok(pre.audit.remainingBufferAtEntry > 0);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('evalshield CLI honors --preset on non-empty DB, rejects invalid preset, handles subcommand --help, lists all presets, and validates portfolio-check accountId', () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'evalshield-cli-edge-'));
+  const dbPath = join(tempDir, 'edge.sqlite');
+  const untouchedDbPath = join(tempDir, 'untouched.sqlite');
+
+  try {
+    // 1. Top-level --help includes all 9 prop presets (incl. ftmo_100k_1step) + custom
+    const topHelp = execFileSync(process.execPath, [CLI_ENTRY, '--help'], { encoding: 'utf8' });
+    for (const presetId of [
+      'topstep_50k',
+      'topstep_150k',
+      'apex_50k_intraday',
+      'apex_50k_eod',
+      'mffu_50k_starter',
+      'ftmo_100k_2step',
+      'ftmo_100k_1step',
+      'tradeify_50k_growth',
+      'tradeify_50k_straight',
+      'custom'
+    ]) {
+      assert.ok(topHelp.includes(presetId), `Expected --help to list ${presetId}`);
+    }
+
+    // 2. check --help and check -h print subcommand help without running a check or creating a DB
+    for (const helpFlag of ['--help', '-h']) {
+      const res = spawnSync(process.execPath, [CLI_ENTRY, 'check', helpFlag, '--db', untouchedDbPath], {
+        encoding: 'utf8'
+      });
+      assert.equal(res.status, 0);
+      assert.ok(res.stdout.includes('evalshield check —'));
+      assert.ok(res.stdout.includes('result.session.sessionAction'));
+      assert.equal(existsSync(untouchedDbPath), false);
+    }
+
+    // 3. Invalid --preset on empty DB exits 1 with clear error, emits JSON on --json, and leaves ZERO .sqlite file
+    const badPresetRes = spawnSync(
+      process.execPath,
+      [CLI_ENTRY, 'check', '--preset', 'nonexistent_firm', '--db', untouchedDbPath, '--json'],
+      { encoding: 'utf8' }
+    );
+    assert.equal(badPresetRes.status, 1);
+    assert.equal(existsSync(untouchedDbPath), false);
+    const badPresetJson = JSON.parse(badPresetRes.stderr.trim()) as {
+      ok: boolean;
+      error: string;
+      message: string;
+    };
+    assert.equal(badPresetJson.ok, false);
+    assert.equal(badPresetJson.error, 'CLI_ERROR');
+    assert.ok(badPresetJson.message.includes('Unknown --preset "nonexistent_firm"'));
+    assert.ok(badPresetJson.message.includes('ftmo_100k_1step'));
+    assert.equal(badPresetJson.message.includes('startingBalance'), false);
+
+    // 4. First check creates default topstep_50k; subsequent explicit --preset ftmo_100k_1step MUST NOT be silently ignored
+    const defaultCheck = JSON.parse(
+      execFileSync(process.execPath, [CLI_ENTRY, 'check', '--skip-globex', '--db', dbPath, '--json'], {
+        encoding: 'utf8'
+      })
+    ) as { result: { floor: number } };
+    assert.equal(defaultCheck.result.floor, 48_000);
+
+    const ftmoCheck = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [CLI_ENTRY, 'check', '--preset', 'ftmo_100k_1step', '--symbol', 'XAUUSD', '--stop-ticks', '200', '--skip-globex', '--db', dbPath, '--json'],
+        { encoding: 'utf8' }
+      )
+    ) as { result: { floor: number } };
+    assert.equal(ftmoCheck.result.floor, 90_000);
+
+    // 5. portfolio-check validates missing accountId cleanly, emits JSON on --json, and leaves ZERO .sqlite file
+    const badPortfolioRes = spawnSync(
+      process.execPath,
+      [
+        CLI_ENTRY,
+        'portfolio-check',
+        '--positions',
+        JSON.stringify([
+          { account: 'acc-1', symbol: 'ES', side: 'LONG', qty: 1 },
+          { account: 'acc-2', symbol: 'ES', side: 'SHORT', qty: 1 }
+        ]),
+        '--db',
+        untouchedDbPath,
+        '--json'
+      ],
+      { encoding: 'utf8' }
+    );
+    assert.equal(badPortfolioRes.status, 1);
+    assert.equal(existsSync(untouchedDbPath), false);
+    const badPortfolioJson = JSON.parse(badPortfolioRes.stderr.trim()) as {
+      ok: boolean;
+      error: string;
+      message: string;
+    };
+    assert.equal(badPortfolioJson.ok, false);
+    assert.equal(badPortfolioJson.error, 'CLI_ERROR');
+    assert.ok(badPortfolioJson.message.includes('accountId'));
+
+    // 6. serve rejects non-loopback bind without token BEFORE creating .sqlite file
+    const badServeRes = spawnSync(
+      process.execPath,
+      [CLI_ENTRY, 'serve', '--host', '0.0.0.0', '--port', '14299', '--db', untouchedDbPath, '--json'],
+      { encoding: 'utf8' }
+    );
+    assert.equal(badServeRes.status, 1);
+    assert.equal(existsSync(untouchedDbPath), false);
+    const badServeJson = JSON.parse(badServeRes.stderr.trim()) as {
+      ok: boolean;
+      error: string;
+      message: string;
+    };
+    assert.equal(badServeJson.ok, false);
+    assert.equal(badServeJson.error, 'CLI_ERROR');
+    assert.ok(badServeJson.message.includes('non-loopback'));
+
+    // 7. Weekend STAND_DOWN reflects STAND_DOWN in human summary header instead of [GREEN]
+    const weekendHuman = execFileSync(
+      process.execPath,
+      [CLI_ENTRY, 'check', '--now-utc', '2026-11-28T14:00:00Z', '--db', dbPath],
+      { encoding: 'utf8' }
+    ).trim();
+    assert.ok(weekendHuman.startsWith('[STAND_DOWN]'), `Expected [STAND_DOWN] prefix, got: ${weekendHuman}`);
+    assert.ok(weekendHuman.includes('Session: STAND_DOWN'));
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }

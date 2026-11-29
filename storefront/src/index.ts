@@ -395,7 +395,7 @@ app.get('/api/health', (c) => {
   return c.json({
     ok: true,
     service: 'evalshield-copilot',
-    version: '3.0.2',
+    version: '3.0.3',
     licenseModel: 'ApexHive Dual Source-Available License (Solo local: Free · Team: 99 USDC · Enterprise: 499 USDC)',
     readOnlyFirewall: true,
     kvBound: Boolean(c.env.LICENSES_KV),
@@ -418,7 +418,7 @@ app.get('/api/config', (c) => {
   return c.json({
     brand: c.env.BRAND_NAME || 'ApexHive Labs',
     productId: c.env.PRODUCT_ID || 'evalshield-copilot',
-    version: '3.0.2',
+    version: '3.0.3',
     tokenPrefix: c.env.TOKEN_PREFIX || 'EVALSHIELD-PRO-v1.',
     licensePublicKeySpkiB64: c.env.LICENSE_SIGNING_PUBLIC_SPKI_B64 || null,
     supportEmail: 'apexhive.hq@proton.me',
@@ -947,9 +947,60 @@ app.get('/api/download', async (c) => {
   });
 });
 
+app.all('/api/cloud/monte-carlo', (c) =>
+  c.json(
+    {
+      ok: false,
+      error: 'METHOD_NOT_ALLOWED',
+      message: 'Use POST /api/cloud/monte-carlo with JSON simulation parameters.'
+    },
+    405,
+    { Allow: 'POST' }
+  )
+);
+
+app.all('/api/cloud/portfolio-guard', (c) =>
+  c.json(
+    {
+      ok: false,
+      error: 'METHOD_NOT_ALLOWED',
+      message: 'Use POST /api/cloud/portfolio-guard with JSON positions.'
+    },
+    405,
+    { Allow: 'POST' }
+  )
+);
+
+app.all('/api/cloud/relay/alert', (c) =>
+  c.json(
+    {
+      ok: false,
+      error: 'METHOD_NOT_ALLOWED',
+      message: 'Use POST /api/cloud/relay/alert with JSON alert payload.'
+    },
+    405,
+    { Allow: 'POST' }
+  )
+);
+
+app.all('/api/challenge', (c) =>
+  c.json({ ok: false, error: 'METHOD_NOT_ALLOWED', message: 'Use POST /api/challenge.' }, 405, { Allow: 'POST' })
+);
+
+app.all('/api/verify', (c) =>
+  c.json({ ok: false, error: 'METHOD_NOT_ALLOWED', message: 'Use POST /api/verify.' }, 405, { Allow: 'POST' })
+);
+
+app.all('/api/*', (c) => c.json({ ok: false, error: 'NOT_FOUND', message: 'API route not found.' }, 404));
+
 app.all('*', async (c) => {
   if (c.env.ASSETS) {
-    return c.env.ASSETS.fetch(c.req.raw);
+    const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+    return new Response(assetRes.body, {
+      status: assetRes.status,
+      statusText: assetRes.statusText,
+      headers: new Headers(assetRes.headers)
+    });
   }
   return c.text('Not Found', 404);
 });

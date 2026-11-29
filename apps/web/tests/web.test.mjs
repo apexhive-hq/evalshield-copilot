@@ -16,7 +16,24 @@ if (!process.env.PLAYWRIGHT_BROWSERS_PATH && existsSync(CACHED_PLAYWRIGHT_DIR)) 
   process.env.PLAYWRIGHT_BROWSERS_PATH = CACHED_PLAYWRIGHT_DIR;
 }
 const require = createRequire(import.meta.url);
-const { chromium } = require(path.join(REPO_ROOT, 'storefront', 'node_modules', 'playwright'));
+function loadPlaywrightChromium() {
+  const candidates = [
+    path.join(WEB_DIR, 'node_modules', 'playwright'),
+    path.join(REPO_ROOT, 'storefront', 'node_modules', 'playwright'),
+    'playwright'
+  ];
+  for (const modPath of candidates) {
+    try {
+      return require(modPath).chromium;
+    } catch {
+      // try next resolution candidate
+    }
+  }
+  throw new Error(
+    'Playwright is not installed. Run "cd storefront && pnpm install --ignore-scripts && pnpm exec playwright install chromium" before running apps/web tests.'
+  );
+}
+const chromium = loadPlaywrightChromium();
 
 const TRADOVATE_FILLS_CSV = [
   'Fill ID,Order ID,Timestamp,_timestamp,Side,Quantity,Price,Contract,Commission',

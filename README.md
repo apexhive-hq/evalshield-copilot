@@ -1,4 +1,4 @@
-# evalshield-copilot (v3.0.2)
+# evalshield-copilot (v3.0.3)
 
 **Read-only risk shield, position sizer, and execution journal for prop-firm and futures traders.** Computes trailing drawdown floors, cross-market contract sizing, multi-account anti-hedge checks, macro news blackouts, and 25,000-run evaluation simulations locally without broker credentials or automated order execution.
 
@@ -15,7 +15,7 @@
 
 ---
 
-## Architecture (v3.0.2 — Cross-Market Rule-Based Risk Engine)
+## Architecture (v3.0.3 — Cross-Market Rule-Based Risk Engine)
 
 ```text
   Broker CSV Exports (Tradovate / NT8 / Rithmic / TradingView) + Pre-Trade Thesis Audits
@@ -29,7 +29,7 @@
                               │
                               ▼
   ┌──────────────────────────────────────────────────────────┐
-  │ packages/core (@evalshield/core v3.0.2)                  │
+  │ packages/core (@evalshield/core v3.0.3)                  │
   │ • Prop Presets: Topstep, Apex, MFFU, FTMO (1&2), Tradeify│
   │ • Assets: ES/MES/NQ/MNQ/GC/MGC/CL/MCL + XAUUSD/EURUSD +  │
   │           BTC-PERP / ETH-PERP / SOL-PERP + Custom Specs  │
@@ -73,10 +73,13 @@ Run cross-market risk checks (`FTMO`, `Tradeify`, `Topstep`, `Apex`, `MFFU`), re
 ```bash
 node apps/cli/dist/src/cli.js check --preset ftmo_100k_1step --symbol XAUUSD --stop-ticks 200 --spread-ticks 75 --skip-globex
 node apps/cli/dist/src/cli.js pretrade --symbol XAUUSD --side LONG --qty 1 --stop-ticks 200 --thesis "London sweep reclaim"
-node apps/cli/dist/src/cli.js brief --slug fed-cut-december --coins BTC,ETH,SOL
+node apps/cli/dist/src/cli.js brief --coins BTC,ETH,SOL
+# Optional Polymarket odds check: pass an active event slug with --slug <active-polymarket-event-slug>
 node apps/cli/dist/src/cli.js import --file ./my-trades.csv --format auto
 node apps/cli/dist/src/cli.js serve --port 4200
 ```
+
+> **Automation / `--json` Note:** When scripting `evalshield check --json`, inspect **both** `result.status` (account drawdown state) and `result.session.sessionAction` (`GO` | `CAUTION` | `STAND_DOWN`). During CME Globex daily maintenance or weekend closes, `result.session.sessionAction` is `STAND_DOWN` (`maxContractsAllowed: 0`) even when the account balance is `GREEN`.
 
 Want 24/7 Telegram or Discord alerts when your computer is off? Follow [`deploy/cloudflare-byo/README.md`](./deploy/cloudflare-byo/README.md) to deploy the alert sentinel onto your own Cloudflare Workers account.
 
@@ -84,11 +87,13 @@ Want 24/7 Telegram or Discord alerts when your computer is off? Follow [`deploy/
 
 ## Verification
 
+Install Playwright Chromium once before running the browser E2E suites in `storefront` and `apps/web` (`apps/web` uses Playwright from `storefront` unless installed locally inside `apps/web`):
+
 ```bash
 pnpm install --ignore-scripts
 pnpm run typecheck
 pnpm test
-cd storefront && pnpm install --ignore-scripts && pnpm run typecheck && pnpm test
+cd storefront && pnpm install --ignore-scripts && pnpm exec playwright install chromium && pnpm run typecheck && pnpm test
 cd ../deploy/cloudflare-byo && pnpm install --ignore-scripts && pnpm run typecheck && pnpm test
 cd ../../apps/web && pnpm test
 ```

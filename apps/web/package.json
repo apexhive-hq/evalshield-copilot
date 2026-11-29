@@ -1,12 +1,13 @@
 {
   "name": "@evalshield/web",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "Local read-only browser dashboard and static UI assets for evalshield-copilot (cross-market risk shield and SQLite trade journal).",
   "license": "SEE LICENSE IN ../../LICENSE",
   "private": true,
   "type": "module",
   "devDependencies": {
-    "@types/node": "^24.0.0"
+    "@types/node": "^24.0.0",
+    "playwright": "1.64.1"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs"

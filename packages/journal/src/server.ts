@@ -15,6 +15,7 @@ import {
   PROP_FIRM_PRESETS,
   resolveAndValidateSafeConnectorUrl,
   TOKEN_PREFIX,
+  UnsupportedSymbolError,
   validateSafeConnectorUrl,
   type LookupFn
 } from '@evalshield/core';
@@ -179,7 +180,13 @@ function parseJsonBuffer<T>(buf: Buffer, schema: z.ZodType<T>): T {
   }
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
-    throw new DomainError(400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid input.');
+    const summary = parsed.error.issues
+      .map((issue) => {
+        const issuePath = issue.path.length ? issue.path.join('.') : '';
+        return issuePath ? `${issuePath}: ${issue.message}` : issue.message;
+      })
+      .join('; ');
+    throw new DomainError(400, 'VALIDATION_ERROR', summary || 'Invalid input.');
   }
   return parsed.data;
 }
@@ -465,6 +472,25 @@ const LOCAL_STATIC_CSP =
         return;
       }
 
+      const POST_ONLY_ROUTES = new Set([
+        '/api/risk/check',
+        '/api/journal/import',
+        '/api/portfolio/guard',
+        '/api/connectors/test',
+        '/api/license/activate',
+        '/api/ingest/webhook'
+      ]);
+      if (POST_ONLY_ROUTES.has(path) && method !== 'POST' && method !== 'OPTIONS') {
+        res.setHeader('Allow', 'POST, OPTIONS');
+        sendJson(
+          res,
+          405,
+          { ok: false, error: 'METHOD_NOT_ALLOWED', message: `Use POST ${path}` },
+          corsOrigin
+        );
+        return;
+      }
+
       if (method === 'GET' && path === '/api/health') {
         sendJson(
           res,
@@ -472,7 +498,7 @@ const LOCAL_STATIC_CSP =
           {
             ok: true,
             service: 'evalshield-copilot',
-            version: '3.0.2',
+            version: '3.0.3',
             dbMode: 'node:sqlite-wal',
             orderRoutingEnabled: false
           },
@@ -489,7 +515,7 @@ const LOCAL_STATIC_CSP =
             ok: true,
             brand: 'ApexHive Labs',
             productId: 'evalshield-copilot',
-            version: '3.0.2',
+            version: '3.0.3',
             tokenPrefix: TOKEN_PREFIX,
             licensePublicKeySpkiB64: publicKeySpkiB64,
             supportEmail: 'apexhive.hq@proton.me',
@@ -804,6 +830,13 @@ const LOCAL_STATIC_CSP =
     } catch (err) {
       if (err instanceof DomainError) {
         sendJson(res, err.status, { ok: false, error: err.code, message: err.message }, corsOrigin);
+        return;
+      }
+      if (
+        err instanceof UnsupportedSymbolError ||
+        (err instanceof Error && err.message.startsWith('Unsupported market contract symbol:'))
+      ) {
+        sendJson(res, 400, { ok: false, error: 'UNSUPPORTED_SYMBOL', message: err.message }, corsOrigin);
         return;
       }
       sendJson(

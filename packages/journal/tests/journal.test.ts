@@ -485,3 +485,64 @@ test('Webhook fill CSV quoting blocks column/row injection and export.csv saniti
     db.close();
   }
 });
+
+test('HTTP server includes Zod field path in 400 errors, returns 405 on POST-only routes, and maps =CMD() import symbol to 400 UNSUPPORTED_SYMBOL', async () => {
+  const db = new EvalShieldDb(':memory:');
+  const acc = db.seedDefaultAccountIfEmpty();
+  const server = createEvalShieldHttpServer({ db });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    // 1. Missing userStopTicks (e.g. passing stopTicks) includes field path in 400 message
+    const badCheck = await fetch(`${baseUrl}/api/risk/check`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ accountId: acc.id, symbol: 'ES', stopTicks: 10 })
+    });
+    assert.equal(badCheck.status, 400);
+    const badCheckJson = (await badCheck.json()) as { error: string; message: string };
+    assert.equal(badCheckJson.error, 'VALIDATION_ERROR');
+    assert.ok(badCheckJson.message.startsWith('userStopTicks:'), `Expected userStopTicks path, got: ${badCheckJson.message}`);
+
+    // 1b. Multiple missing fields return ALL Zod validation issues in 400 message
+    const badPretrade = await fetch(`${baseUrl}/api/journal/pretrade`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ accountId: acc.id, symbol: 'ES', side: 'LONG' })
+    });
+    assert.equal(badPretrade.status, 400);
+    const badPretradeJson = (await badPretrade.json()) as { error: string; message: string };
+    assert.equal(badPretradeJson.error, 'VALIDATION_ERROR');
+    assert.ok(
+      badPretradeJson.message.includes('plannedQty:') && badPretradeJson.message.includes('thesisNote:'),
+      `Expected both plannedQty and thesisNote in message, got: ${badPretradeJson.message}`
+    );
+
+    // 2. GET on POST-only routes returns 405 Method Not Allowed with Allow: POST, OPTIONS
+    for (const postRoute of ['/api/risk/check', '/api/journal/import', '/api/portfolio/guard']) {
+      const getRes = await fetch(`${baseUrl}${postRoute}`);
+      assert.equal(getRes.status, 405, `Expected 405 on GET ${postRoute}`);
+      assert.equal(getRes.headers.get('allow'), 'POST, OPTIONS');
+      assert.equal(((await getRes.json()) as { error: string }).error, 'METHOD_NOT_ALLOWED');
+    }
+
+    // 3. Unsupported / formula contract symbol (=CMD()) maps to 400 UNSUPPORTED_SYMBOL instead of 500
+    const formulaCsv = [
+      'Fill ID,Order ID,Timestamp,_timestamp,Side,Quantity,Price,Contract,Commission',
+      'F1,O1,2026-03-18 09:35:00,2026-03-18T13:35:00.000Z,Buy,1,5000.00,=CMD(),1.00'
+    ].join('\n');
+    const impRes = await fetch(`${baseUrl}/api/journal/import`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ accountId: acc.id, format: 'tradovate-fills', csvText: formulaCsv })
+    });
+    assert.equal(impRes.status, 400);
+    const impJson = (await impRes.json()) as { error: string; message: string };
+    assert.equal(impJson.error, 'UNSUPPORTED_SYMBOL');
+    assert.ok(impJson.message.includes('=CMD()'));
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    db.close();
+  }
+});

@@ -185,6 +185,13 @@ export function normalizeSymbolRoot(rawSymbol: string): string {
   return prefixMatch ?? spaceRoot;
 }
 
+export class UnsupportedSymbolError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnsupportedSymbolError';
+  }
+}
+
 export function getContractSpec(symbolOrRaw: string, custom?: ContractSpec): ContractSpec {
   const cleaned = symbolOrRaw.trim().toUpperCase().replace(/^.*:/, '');
   if (custom && (custom.symbol.toUpperCase() === cleaned || custom.symbol.toUpperCase() === normalizeSymbolRoot(symbolOrRaw))) {
@@ -193,7 +200,7 @@ export function getContractSpec(symbolOrRaw: string, custom?: ContractSpec): Con
   const root = normalizeSymbolRoot(symbolOrRaw);
   const spec = ALL_MARKET_CONTRACTS[root] ?? custom;
   if (!spec) {
-    throw new Error(`Unsupported market contract symbol: ${symbolOrRaw}`);
+    throw new UnsupportedSymbolError(`Unsupported market contract symbol: ${symbolOrRaw}`);
   }
   return spec;
 }

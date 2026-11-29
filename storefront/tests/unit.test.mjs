@@ -597,6 +597,26 @@ test('Open Risk Sandbox opens analytical APIs at $0 while rejecting solo on Comm
       await app.request('https://evalshield.test/api/cloud/brief?coins=BTC', {}, env)
     ).json();
     assert.ok(briefDefaultJson.polymarket.length >= 1);
+
+    // Explicit unknown/expired slug emits clear warning matching CLI behavior
+    globalThis.fetch = async (url) => {
+      const s = String(url);
+      if (s.includes('api.hyperliquid.xyz')) {
+        return Response.json([[{ name: 'BTC' }], [{ markPx: '95000', funding: '0.0001', openInterest: '100', dayNtlVlm: '1000' }]]);
+      }
+      if (s.includes('gamma-api.polymarket.com')) {
+        return Response.json([]);
+      }
+      return origFetch(url);
+    };
+    const emptySlugBrief = await (
+      await app.request('https://evalshield.test/api/cloud/brief?slug=fed-cut-december&coins=BTC', {}, env)
+    ).json();
+    assert.equal(emptySlugBrief.polymarket.length, 0);
+    assert.ok(
+      emptySlugBrief.warnings.includes('Polymarket slug "fed-cut-december" returned no active/archived market.'),
+      `Expected empty-slug warning, got: ${JSON.stringify(emptySlugBrief.warnings)}`
+    );
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -921,4 +941,42 @@ test('eth_call RPC outage returns 502 preserving DO nonce, streaming >32KB abort
   await alarmDo.alarm();
   assert.equal(doMem.has('challenge'), false);
   assert.equal(doMem.has('grant'), false);
+
+  // 5. GET /api/cloud/monte-carlo returns 405 Method Not Allowed with Allow: POST (not 500)
+  const getMcRes = await app.request('https://evalshield.test/api/cloud/monte-carlo', { method: 'GET' }, env);
+  assert.equal(getMcRes.status, 405);
+  assert.equal(getMcRes.headers.get('allow'), 'POST');
+  assert.equal((await getMcRes.json()).error, 'METHOD_NOT_ALLOWED');
+
+  // 6. Static HTML asset responses and public/_headers enforce full security headers
+  const fsSync = await import('node:fs');
+  const pathMod = await import('node:path');
+  const urlMod = await import('node:url');
+  const headersFile = fsSync.readFileSync(
+    pathMod.join(pathMod.dirname(urlMod.fileURLToPath(import.meta.url)), '..', 'public', '_headers'),
+    'utf8'
+  );
+  assert.ok(headersFile.includes('Content-Security-Policy:'));
+  assert.ok(headersFile.includes('X-Frame-Options: DENY'));
+  assert.ok(headersFile.includes('X-Content-Type-Options: nosniff'));
+  assert.ok(headersFile.includes('Referrer-Policy: strict-origin-when-cross-origin'));
+
+  const assetEnv = {
+    ...env,
+    ASSETS: {
+      async fetch() {
+        return new Response('<!doctype html><html><body>ok</body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' }
+        });
+      }
+    }
+  };
+  const htmlRes = await app.request('https://evalshield.test/', { method: 'GET' }, assetEnv);
+  assert.equal(htmlRes.status, 200);
+  assert.ok((htmlRes.headers.get('content-security-policy') || '').includes("script-src 'self'"));
+  assert.equal(htmlRes.headers.get('x-frame-options'), 'DENY');
+  assert.equal(htmlRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(htmlRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.ok((htmlRes.headers.get('strict-transport-security') || '').includes('max-age=31536000'));
 });

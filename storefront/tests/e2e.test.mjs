@@ -134,7 +134,7 @@ async function killProcessTree(proc) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
-test('End-to-end evalshield-copilot v3.0.2 Wrangler DO lock + ERC-1271 + Open Risk Sandbox + Playwright UI', async () => {
+test('End-to-end evalshield-copilot v3.0.3 Wrangler DO lock + ERC-1271 + Open Risk Sandbox + Playwright UI', async () => {
   const payer = privateKeyToAccount('0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80');
   const attacker = privateKeyToAccount('0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d');
   const smartWalletAddr = '0x4444444444444444444444444444444444444444';
@@ -276,6 +276,7 @@ test('End-to-end evalshield-copilot v3.0.2 Wrangler DO lock + ERC-1271 + Open Ri
     const healthJson = await healthRes.json();
     assert.equal(healthJson.readOnlyFirewall, true);
     assert.equal(healthJson.service, 'evalshield-copilot');
+    assert.equal(healthJson.version, '3.0.3');
     assert.equal(healthJson.durableObjectLockBound, true);
     assert.deepEqual(healthJson.smartWalletSupport, ['EOA', 'ERC-1271', 'EIP-6492']);
 
@@ -288,6 +289,20 @@ test('End-to-end evalshield-copilot v3.0.2 Wrangler DO lock + ERC-1271 + Open Ri
     assert.equal(cfg.tiers.team.priceAtomic, '99000000');
     assert.equal(cfg.tiers.enterprise.priceAtomic, '499000000');
     assert.equal((await fetch(`${baseUrl}/favicon.svg`)).status, 200);
+
+    // Static HTML/asset security headers + GET /api/cloud/monte-carlo 405 Method Not Allowed
+    for (const htmlPath of ['/', '/index.html', '/styles.css', '/app.js']) {
+      const htmlRes = await fetch(`${baseUrl}${htmlPath}`);
+      assert.equal(htmlRes.status, 200);
+      assert.ok((htmlRes.headers.get('content-security-policy') || '').includes("script-src 'self'"), `${htmlPath} missing CSP`);
+      assert.equal(htmlRes.headers.get('x-frame-options'), 'DENY');
+      assert.equal(htmlRes.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(htmlRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+    }
+    const getMcRes = await fetch(`${baseUrl}/api/cloud/monte-carlo`);
+    assert.equal(getMcRes.status, 405);
+    assert.equal(getMcRes.headers.get('allow'), 'POST');
+    assert.equal((await getMcRes.json()).error, 'METHOD_NOT_ALLOWED');
 
     // 2. API Checkout: Team (99 USDC) 1-conf retry preserving nonce, 3 downloads -> 403, reclaim, attacker 403, Enterprise (499 USDC) multi-log
     const chTeamApi = await (

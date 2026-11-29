@@ -334,7 +334,7 @@ export default {
       return Response.json({
         ok: true,
         service: 'evalshield-byo-sentinel',
-        version: '3.0.2',
+        version: '3.0.3',
         costUsd: 0,
         orderRoutingEnabled: false
       });
