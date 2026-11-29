@@ -498,7 +498,7 @@ const LOCAL_STATIC_CSP =
           {
             ok: true,
             service: 'evalshield-copilot',
-            version: '3.0.3',
+            version: '3.0.4',
             dbMode: 'node:sqlite-wal',
             orderRoutingEnabled: false
           },
@@ -515,7 +515,7 @@ const LOCAL_STATIC_CSP =
             ok: true,
             brand: 'ApexHive Labs',
             productId: 'evalshield-copilot',
-            version: '3.0.3',
+            version: '3.0.4',
             tokenPrefix: TOKEN_PREFIX,
             licensePublicKeySpkiB64: publicKeySpkiB64,
             supportEmail: 'apexhive.hq@proton.me',

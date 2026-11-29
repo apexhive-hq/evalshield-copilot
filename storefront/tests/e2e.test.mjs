@@ -134,7 +134,7 @@ async function killProcessTree(proc) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
-test('End-to-end evalshield-copilot v3.0.3 Wrangler DO lock + ERC-1271 + Open Risk Sandbox + Playwright UI', async () => {
+test('End-to-end evalshield-copilot v3.0.4 Wrangler DO lock + ERC-1271 + Open Risk Sandbox + Playwright UI', async () => {
   const payer = privateKeyToAccount('0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80');
   const attacker = privateKeyToAccount('0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d');
   const smartWalletAddr = '0x4444444444444444444444444444444444444444';
@@ -276,7 +276,7 @@ test('End-to-end evalshield-copilot v3.0.3 Wrangler DO lock + ERC-1271 + Open Ri
     const healthJson = await healthRes.json();
     assert.equal(healthJson.readOnlyFirewall, true);
     assert.equal(healthJson.service, 'evalshield-copilot');
-    assert.equal(healthJson.version, '3.0.3');
+    assert.equal(healthJson.version, '3.0.4');
     assert.equal(healthJson.durableObjectLockBound, true);
     assert.deepEqual(healthJson.smartWalletSupport, ['EOA', 'ERC-1271', 'EIP-6492']);
 

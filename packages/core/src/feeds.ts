@@ -465,7 +465,7 @@ export async function fetchPolymarketGammaWatchlist(
         'https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=3&order=volume24hr&ascending=false',
         {
           method: 'GET',
-          headers: { Accept: 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.3' },
+          headers: { Accept: 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.4' },
           signal: AbortSignal.timeout(timeoutMs)
         }
       );
@@ -496,7 +496,7 @@ export async function fetchPolymarketGammaWatchlist(
         `https://gamma-api.polymarket.com/markets?slug=${encodeURIComponent(slug)}`,
         {
           method: 'GET',
-          headers: { Accept: 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.3' },
+          headers: { Accept: 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.4' },
           signal: AbortSignal.timeout(timeoutMs)
         }
       );
@@ -534,7 +534,7 @@ export async function fetchHyperliquidPerpsSnapshot(
   try {
     const res = await fetchFn('https://api.hyperliquid.xyz/info', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.3' },
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'EvalShield-Copilot/3.0.4' },
       body: JSON.stringify({ type: 'metaAndAssetCtxs' }),
       signal: AbortSignal.timeout(timeoutMs)
     });

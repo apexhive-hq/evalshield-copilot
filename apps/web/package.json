@@ -1,6 +1,6 @@
 {
   "name": "@evalshield/web",
-  "version": "3.0.3",
+  "version": "3.0.4",
   "description": "Local read-only browser dashboard and static UI assets for evalshield-copilot (cross-market risk shield and SQLite trade journal).",
   "license": "SEE LICENSE IN ../../LICENSE",
   "private": true,

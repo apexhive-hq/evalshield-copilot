@@ -1,4 +1,6 @@
-# evalshield-copilot (v3.0.3)
+# evalshield-copilot (v3.0.4)
+
+[![CI](https://github.com/apexhive-hq/evalshield-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/apexhive-hq/evalshield-copilot/actions/workflows/ci.yml)
 
 **Read-only risk shield, position sizer, and execution journal for prop-firm and futures traders.** Computes trailing drawdown floors, cross-market contract sizing, multi-account anti-hedge checks, macro news blackouts, and 25,000-run evaluation simulations locally without broker credentials or automated order execution.
 
@@ -15,7 +17,7 @@
 
 ---
 
-## Architecture (v3.0.3 — Cross-Market Rule-Based Risk Engine)
+## Architecture (v3.0.4 — Cross-Market Rule-Based Risk Engine)
 
 ```text
   Broker CSV Exports (Tradovate / NT8 / Rithmic / TradingView) + Pre-Trade Thesis Audits
@@ -29,7 +31,7 @@
                               │
                               ▼
   ┌──────────────────────────────────────────────────────────┐
-  │ packages/core (@evalshield/core v3.0.3)                  │
+  │ packages/core (@evalshield/core v3.0.4)                  │
   │ • Prop Presets: Topstep, Apex, MFFU, FTMO (1&2), Tradeify│
   │ • Assets: ES/MES/NQ/MNQ/GC/MGC/CL/MCL + XAUUSD/EURUSD +  │
   │           BTC-PERP / ETH-PERP / SOL-PERP + Custom Specs  │
@@ -75,7 +77,7 @@ node apps/cli/dist/src/cli.js check --preset ftmo_100k_1step --symbol XAUUSD --s
 node apps/cli/dist/src/cli.js pretrade --symbol XAUUSD --side LONG --qty 1 --stop-ticks 200 --thesis "London sweep reclaim"
 node apps/cli/dist/src/cli.js brief --coins BTC,ETH,SOL
 # Optional Polymarket odds check: pass an active event slug with --slug <active-polymarket-event-slug>
-node apps/cli/dist/src/cli.js import --file ./my-trades.csv --format auto
+node apps/cli/dist/src/cli.js import --file ./examples/sample-trades.csv --format auto
 node apps/cli/dist/src/cli.js serve --port 4200
 ```
 

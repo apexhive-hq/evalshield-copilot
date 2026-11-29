@@ -395,7 +395,7 @@ app.get('/api/health', (c) => {
   return c.json({
     ok: true,
     service: 'evalshield-copilot',
-    version: '3.0.3',
+    version: '3.0.4',
     licenseModel: 'ApexHive Dual Source-Available License (Solo local: Free · Team: 99 USDC · Enterprise: 499 USDC)',
     readOnlyFirewall: true,
     kvBound: Boolean(c.env.LICENSES_KV),
@@ -418,7 +418,7 @@ app.get('/api/config', (c) => {
   return c.json({
     brand: c.env.BRAND_NAME || 'ApexHive Labs',
     productId: c.env.PRODUCT_ID || 'evalshield-copilot',
-    version: '3.0.3',
+    version: '3.0.4',
     tokenPrefix: c.env.TOKEN_PREFIX || 'EVALSHIELD-PRO-v1.',
     licensePublicKeySpkiB64: c.env.LICENSE_SIGNING_PUBLIC_SPKI_B64 || null,
     supportEmail: 'apexhive.hq@proton.me',

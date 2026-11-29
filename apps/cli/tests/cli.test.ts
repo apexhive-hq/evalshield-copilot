@@ -231,6 +231,20 @@ test('evalshield CLI honors --preset on non-empty DB, rejects invalid preset, ha
     ).trim();
     assert.ok(weekendHuman.startsWith('[STAND_DOWN]'), `Expected [STAND_DOWN] prefix, got: ${weekendHuman}`);
     assert.ok(weekendHuman.includes('Session: STAND_DOWN'));
+
+    // 8. Bundled examples/sample-trades.csv imports cleanly via CLI without ENOENT
+    const sampleCsvPath = join(__dirname, '..', '..', '..', '..', 'examples', 'sample-trades.csv');
+    const sampleDbPath = join(tempDir, 'sample-import.sqlite');
+    const sampleImp = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [CLI_ENTRY, 'import', '--file', sampleCsvPath, '--format', 'auto', '--db', sampleDbPath, '--json'],
+        { encoding: 'utf8' }
+      )
+    ) as { ok: boolean; importedExecutions: number; pairedTradesCount: number };
+    assert.equal(sampleImp.ok, true);
+    assert.equal(sampleImp.importedExecutions, 4);
+    assert.equal(sampleImp.pairedTradesCount, 2);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
