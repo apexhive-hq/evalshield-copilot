@@ -372,11 +372,35 @@ export function createEvalShieldHttpServer(options: ServerOptions): http.Server 
     process.env.EVALSHIELD_PUBLIC_KEY ||
     DEFAULT_EVALSHIELD_PUBLIC_KEY_SPKI_B64;
 
+  const allowedOriginSet = resolveAllowedOriginSet(options.allowedOrigins);
+  const isAllowedLoopbackHostHeader = (hostHdr: string | undefined): boolean => {
+    const addr = server.address();
+    if (!addr || typeof addr !== 'object') return true;
+    const boundAddr = addr.address.toLowerCase();
+    const isLoopbackBind = boundAddr === '127.0.0.1' || boundAddr === '::1' || boundAddr === '::ffff:127.0.0.1';
+    if (!isLoopbackBind || allowedOriginSet.size > 0) return true;
+    if (!hostHdr) return false;
+    const h = hostHdr.trim().toLowerCase();
+    return h === `127.0.0.1:${addr.port}` || h === `localhost:${addr.port}` || h === `[::1]:${addr.port}`;
+  };
+
   const server = http.createServer(async (req, res) => {
-    const allowedOriginSet = resolveAllowedOriginSet(options.allowedOrigins);
     const cors = evaluateRequestCors(req, allowedOriginSet);
     const corsOrigin = cors.allowOriginHeader;
     try {
+      if (!isAllowedLoopbackHostHeader(req.headers.host)) {
+        sendJson(
+          res,
+          403,
+          {
+            ok: false,
+            error: 'HOST_NOT_ALLOWED',
+            message: 'Host header must match bound loopback address (DNS-rebinding protection).'
+          },
+          null
+        );
+        return;
+      }
       const method = (req.method ?? 'GET').toUpperCase();
       if (cors.hasOrigin && !cors.allowed && method !== 'GET' && method !== 'HEAD') {
         sendJson(
